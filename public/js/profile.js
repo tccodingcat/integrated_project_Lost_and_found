@@ -1,4 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
   const profileContainer = document.getElementById("profilePictureContainer");
   const fileInput = document.getElementById("profileImage");
   const imageForm = document.getElementById("profileImageForm");
@@ -17,8 +18,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const maxBytes = 2 * 1024 * 1024;
 
-      if (!file.type.startsWith("image/")) {
-        if (imageError) imageError.textContent = "Selected file is not an image.";
+      if (!allowedImageTypes.has(file.type)) {
+        if (imageError) imageError.textContent = "Only PNG, JPEG, GIF, or WebP images are allowed.";
         fileInput.value = "";
         return;
       }

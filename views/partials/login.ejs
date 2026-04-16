@@ -1,0 +1,12 @@
+<div class="form-container auth-form">
+  <h2>Login</h2>
+  <form method="POST" action="/login">
+    <%- csrfInput %>
+    <input class="form-input" name="login_id" placeholder="Login ID" maxlength="<%= validationLimits.loginIdMax %>" pattern="[A-Za-z0-9_-]+" title="Use letters, numbers, underscores, or hyphens only" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+    <input class="form-input" type="password" name="password" placeholder="Password" autocomplete="current-password" required />
+    <button type="submit">Login</button>
+  </form>
+  <div class="form-link">
+    Don't have an account? <a href="/register">Sign up here</a>
+  </div>
+</div>

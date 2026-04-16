@@ -1,0 +1,17 @@
+node_modules/
+npm-debug.log*
+.npm-cache/
+.git/
+.gitignore
+.claude/
+.agents/
+.codex/
+.env
+.env.*
+README.md
+setup.sh
+test/
+public/uploads/*
+!public/uploads/.gitkeep
+docker/nginx/ssl/*
+!docker/nginx/ssl/.gitkeep

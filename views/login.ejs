@@ -1,13 +1,9 @@
-<%- include('layout', { user: null, body: `
-<div class="form-container auth-form">
-  <h2>Login</h2>
-  <form method="POST" action="/login">
-    <input class="form-input" name="login_id" placeholder="Login ID" required />
-    <input class="form-input" type="password" name="password" placeholder="Password" required />
-    <button type="submit">Login</button>
-  </form>
-  <div class="form-link">
-    Don't have an account? <a href="/register">Sign up here</a>
-  </div>
-</div>
-` }) %>
+<% const page = "partials/login"; %>
+<%- include("layout", {
+  user: null,
+  error: error,
+  success: success,
+  passwordMinLength: passwordMinLength,
+  pageTitle: pageTitle,
+  page,
+}) %>

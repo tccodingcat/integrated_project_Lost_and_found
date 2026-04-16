@@ -1,5 +1,10 @@
 import LocalStrategy from "passport-local";
-import User from "../models/User.js";
+import {
+  findUserById,
+  findUserByLoginIdWithPassword,
+} from "../repositories/userRepository.js";
+import { INVALID_LOGIN_MESSAGE } from "../utils/authMessages.js";
+import { normalizeLoginId } from "../utils/validation.js";
 
 export default function initializePassport(passport) {
   passport.use(
@@ -7,14 +12,14 @@ export default function initializePassport(passport) {
       { usernameField: "login_id" },
       async (login_id, password, done) => {
         try {
-          const user = await User.findOne({ login_id });
+          const user = await findUserByLoginIdWithPassword(normalizeLoginId(login_id));
           if (!user) {
-            return done(null, false, { message: "User not found" });
+            return done(null, false, { message: INVALID_LOGIN_MESSAGE });
           }
 
           const isPasswordValid = await user.matchPassword(password);
           if (!isPasswordValid) {
-            return done(null, false, { message: "Incorrect password" });
+            return done(null, false, { message: INVALID_LOGIN_MESSAGE });
           }
 
           return done(null, user);
@@ -31,7 +36,7 @@ export default function initializePassport(passport) {
 
   passport.deserializeUser(async (id, done) => {
     try {
-      const user = await User.findById(id);
+      const user = await findUserById(id);
       done(null, user);
     } catch (err) {
       done(err);

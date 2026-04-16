@@ -1,0 +1,35 @@
+<div class="form-container auth-form">
+  <h2>Register</h2>
+  <form method="POST" action="/register" enctype="multipart/form-data" class="form">
+    <%- csrfInput %>
+    <div class="form-group">
+      <label class="form-label" for="login_id">Login ID:</label>
+      <input class="form-input" id="login_id" name="login_id" placeholder="Login ID (min <%= validationLimits.loginIdMin %> characters)" minlength="<%= validationLimits.loginIdMin %>" maxlength="<%= validationLimits.loginIdMax %>" pattern="[A-Za-z0-9_-]+" title="Use letters, numbers, underscores, or hyphens only" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="nickname">Nickname:</label>
+      <input class="form-input" id="nickname" name="nickname" placeholder="Nickname" minlength="<%= validationLimits.nicknameMin %>" maxlength="<%= validationLimits.nicknameMax %>" required />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="email">Email:</label>
+      <input class="form-input" id="email" name="email" type="email" placeholder="Email" maxlength="<%= validationLimits.emailMax %>" autocomplete="email" autocapitalize="none" spellcheck="false" required />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="password">Password:</label>
+      <input class="form-input" id="password" name="password" type="password" placeholder="Password (min <%= passwordMinLength %> characters)" minlength="<%= passwordMinLength %>" autocomplete="new-password" required />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="profile_image">Profile Image (optional)</label>
+      <input class="form-input" id="profile_image" type="file" name="profile_image" accept="<%= allowedImageAccept %>" />
+    </div>
+
+    <button type="submit" class="btn-primary">Sign Up</button>
+  </form>
+  <div class="form-link">
+    Already have an account? <a href="/login">Login here</a>
+  </div>
+</div>

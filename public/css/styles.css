@@ -236,6 +236,25 @@ a:hover {
   border-color: white;
 }
 
+.section-heading {
+  text-align: center;
+  margin: 2rem 0;
+}
+
+.info-panel {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 2rem;
+  text-align: center;
+}
+
+.info-panel-list {
+  display: inline-block;
+  max-width: 500px;
+  text-align: left;
+}
+
 ul {
   list-style: none;
 }

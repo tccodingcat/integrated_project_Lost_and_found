@@ -1,11 +1,26 @@
 # Dependencies
 node_modules/
+.npm-cache/
 
-# Uploads
-public/uploads/
-
-# Env
+# Environment
 .env
+.env.*
+!.env.example
 
 # Logs
 *.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+
+# Test / coverage
+coverage/
+
+# Runtime uploads
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Local SSL material
+docker/nginx/ssl/*
+!docker/nginx/ssl/.gitkeep

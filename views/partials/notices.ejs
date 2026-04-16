@@ -1,0 +1,117 @@
+<%
+  const formatNoticeDate = (value, options) => {
+    if (!value) return "";
+    return new Date(value).toLocaleString([], options);
+  };
+
+  const isOwner = (notice) => Boolean(user && notice.owner && String(user._id) === String(notice.owner._id));
+%>
+<div class="notices-page">
+  <div class="notices-header">
+    <h2><%- escapeHtml(pageTitle || "Notices") %></h2>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Search by item or location..." />
+    </div>
+  </div>
+
+  <ul id="noticesList">
+    <% (notices || []).forEach((notice) => { %>
+      <li class="notice">
+        <div class="notice-header">
+          <strong>[<%- escapeHtml(String(notice.type || "").toUpperCase()) %>]</strong>
+
+          <div class="notice-actions">
+            <% if (isOwner(notice)) { %>
+              <button class="btn btn-sm btn-danger notice-delete-btn" data-id="<%- escapeHtml(notice._id) %>">Delete</button>
+            <% } %>
+
+            <button
+              class="btn btn-sm notice-view-btn"
+              type="button"
+              data-bs-toggle="collapse"
+              data-bs-target="#view-<%- escapeHtml(notice._id) %>"
+            >
+              View
+            </button>
+
+            <% if (user) { %>
+              <button
+                class="btn btn-sm notice-respond-btn"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#respond-<%- escapeHtml(notice._id) %>"
+              >
+                Respond
+              </button>
+            <% } %>
+          </div>
+        </div>
+
+        <p>
+          <strong><%- escapeHtml(notice.description || "") %></strong>
+          — by <%- escapeHtml(notice.owner && notice.owner.nickname ? notice.owner.nickname : "Anonymous") %>
+        </p>
+
+        <div class="collapse mt-3" id="view-<%- escapeHtml(notice._id) %>">
+          <% if (notice.image) { %>
+            <img class="notice-image" src="<%- escapeHtml(notice.image) %>" width="100" alt="Notice image" />
+          <% } %>
+
+          <p>
+            <small>
+              Date: <%- escapeHtml(formatNoticeDate(notice.date, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })) %> |
+              Location: <%- escapeHtml(notice.venue || "") %> |
+              Contact: <%- escapeHtml(notice.contact || "") %>
+            </small>
+          </p>
+
+          <div class="responses">
+            <h4>Replies (<%= notice.responses && notice.responses.length ? notice.responses.length : 0 %>):</h4>
+
+            <% if (notice.responses && notice.responses.length > 0) { %>
+              <% notice.responses.forEach((response) => { %>
+                <div class="response">
+                  <strong><%- escapeHtml(response.user && response.user.nickname ? response.user.nickname : "Anonymous") %></strong>:
+                  <%- escapeHtml(response.message || "") %>
+                  <small>
+                    <%- escapeHtml(formatNoticeDate(response.date, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })) %>
+                  </small>
+                </div>
+              <% }) %>
+            <% } else { %>
+              <p>No replies yet</p>
+            <% } %>
+          </div>
+        </div>
+
+        <% if (user) { %>
+          <div class="collapse mt-3" id="respond-<%- escapeHtml(notice._id) %>">
+            <form method="POST" action="/notices/<%- escapeHtml(notice._id) %>/reply" class="reply-form">
+              <%- csrfInput %>
+              <input type="text" name="message" placeholder="Add a reply..." maxlength="<%= validationLimits.replyMax %>" required />
+              <button type="submit" class="btn btn-primary">Reply</button>
+            </form>
+          </div>
+        <% } else { %>
+          <p><a href="/login">Login</a> to reply</p>
+        <% } %>
+      </li>
+    <% }) %>
+  </ul>
+</div>
+
+<div id="imageModal" class="modal">
+  <span class="modal-close">&times;</span>
+  <img class="modal-content" id="modalImage" src="" alt="Notice image preview" />
+</div>

@@ -1,37 +1,36 @@
 import express from "express";
-import passport from "passport";
 import multer from "multer";
-import path from "path";
-import fs from "fs";
-import { registerUser, logoutUser } from "../controllers/authController.js";
+import { loginUser, registerUser, logoutUser } from "../controllers/authController.js";
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  MAX_IMAGE_FILE_SIZE,
+} from "../utils/imageUpload.js";
+import { loginLimiter, registerLimiter } from "../middleware/rateLimiters.js";
+import { requireCsrfToken } from "../middleware/csrf.js";
 
 const router = express.Router();
 
-const uploadDir = path.join(process.cwd(), "public", "uploads");
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || "";
-    cb(null, `profile-${Date.now()}${ext}`);
-  },
-});
-
 const upload = multer({
-  storage,
-  limits: { fileSize: 2 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_FILE_SIZE },
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype)) {
       return cb(new Error("Only image files are allowed"));
     }
     cb(null, true);
   },
 });
+
+const handleUpload = (fieldName, redirectPath) => (req, res, next) => {
+  upload.single(fieldName)(req, res, (err) => {
+    if (err) {
+      req.flash("error", err.message || "Error uploading image");
+      return res.redirect(redirectPath);
+    }
+
+    next();
+  });
+};
 
 router.get("/", (req, res) => res.render("index", { user: req.user }));
 
@@ -39,15 +38,9 @@ router.get("/register", (req, res) => res.render("register", { user: req.user })
 
 router.post(
   "/register",
-  (req, res, next) => {
-    upload.single("profile_image")(req, res, function (err) {
-      if (err) {
-        req.flash("error", err.message || "Error uploading image");
-        return res.redirect("/register");
-      }
-      next();
-    });
-  },
+  registerLimiter,
+  handleUpload("profile_image", "/register"),
+  requireCsrfToken,
   registerUser,
 );
 
@@ -55,13 +48,11 @@ router.get("/login", (req, res) => res.render("login", { user: req.user }));
 
 router.post(
   "/login",
-  passport.authenticate("local", {
-    successRedirect: "/notices",
-    failureRedirect: "/login",
-    failureFlash: true,
-  }),
+  requireCsrfToken,
+  loginLimiter,
+  loginUser,
 );
 
-router.get("/logout", logoutUser);
+router.post("/logout", requireCsrfToken, logoutUser);
 
 export default router;

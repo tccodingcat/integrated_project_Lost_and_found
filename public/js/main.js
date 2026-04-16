@@ -1,47 +1,32 @@
-document.addEventListener("DOMContentLoaded", () => {
-  // Highlight active nav link
-  const navLinks = document.querySelectorAll("nav .nav-links a");
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+
+$(function () {
   const currentPath = window.location.pathname;
 
-  navLinks.forEach((link) => {
-    const href = link.getAttribute("href");
-    if (currentPath === href) {
-      link.classList.add("active");
+  $("nav .nav-links a").each((_, link) => {
+    const $link = $(link);
+    if ($link.attr("href") === currentPath) {
+      $link.addClass("active");
     }
   });
 
-  // Search functionality
-  const searchInput = document.getElementById("searchInput");
+  $("#searchInput").on("input", (event) => {
+    const query = String(event.target.value || "").toLowerCase();
 
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      const query = e.target.value.toLowerCase();
-      const notices = document.querySelectorAll(".notice");
-
-      notices.forEach((notice) => {
-        const text = notice.textContent.toLowerCase();
-
-        if (text.includes(query)) {
-          notice.style.display = "";
-        } else {
-          notice.style.display = "none";
-        }
-      });
+    $(".notice").each((_, notice) => {
+      const matches = String($(notice).text()).toLowerCase().includes(query);
+      $(notice).toggle(matches);
     });
-  }
+  });
 
-  // Auto-dismiss flash messages
-  const flashAlerts = document.querySelectorAll(".flash-alert");
-
-  flashAlerts.forEach((alertNode) => {
+  $(".flash-alert").each((_, alertNode) => {
     const bsAlert = bootstrap.Alert.getOrCreateInstance(alertNode);
-
-    const timeout = setTimeout(() => {
+    const timeout = window.setTimeout(() => {
       bsAlert.close();
     }, 3000);
 
     alertNode.addEventListener("closed.bs.alert", () => {
-      clearTimeout(timeout);
+      window.clearTimeout(timeout);
     });
   });
 });
@@ -88,15 +73,16 @@ function closeModal() {
 // Delete notice function
 async function deleteNotice(noticeId) {
   try {
-    const response = await fetch(`/notices/${noticeId}`, {
+    const response = await fetch(`/notices/${encodeURIComponent(noticeId)}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
       },
     });
 
     if (response.ok) {
-      alert("Notice deleted successfully!");
+      alert("Notice deleted successfully.");
       location.reload();
     } else {
       const error = await response.json();
