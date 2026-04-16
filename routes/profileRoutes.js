@@ -9,6 +9,7 @@ import {
   updateProfileImage,
 } from "../controllers/profileController.js";
 import { ensureAuth } from "../middleware/authMiddleware.js";
+import csrfProtection, { setCsrfToken } from "../config/csrf.js";
 
 const router = express.Router();
 
@@ -31,16 +32,20 @@ const upload = multer({
   storage,
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
-      return cb(new Error("Only image files are allowed"));
-    }
+    const allowedExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+    const ext = path.extname(file.originalname).toLowerCase();
+
+    const isImageMime = typeof file.mimetype === "string" && file.mimetype.startsWith("image/");
+    if (!isImageMime) return cb(new Error("Only image files are allowed"));
+    if (!allowedExts.has(ext)) return cb(new Error("Unsupported image format"));
+
     cb(null, true);
   },
 });
 
-router.get("/", ensureAuth, getProfile);
-router.post("/update", ensureAuth, updateProfile);
-router.post("/update-password", ensureAuth, updatePassword);
+router.get("/", ensureAuth, csrfProtection, setCsrfToken, getProfile);
+router.post("/update", ensureAuth, csrfProtection, updateProfile);
+router.post("/update-password", ensureAuth, csrfProtection, updatePassword);
 
 router.post(
   "/update-image",
@@ -54,6 +59,7 @@ router.post(
       next();
     });
   },
+  csrfProtection,
   updateProfileImage,
 );
 

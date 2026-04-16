@@ -4,6 +4,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { registerUser, logoutUser } from "../controllers/authController.js";
+import csrfProtection, { setCsrfToken } from "../config/csrf.js";
 
 const router = express.Router();
 
@@ -26,16 +27,20 @@ const upload = multer({
   storage,
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
-      return cb(new Error("Only image files are allowed"));
-    }
+    const allowedExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+    const ext = path.extname(file.originalname).toLowerCase();
+
+    const isImageMime = typeof file.mimetype === "string" && file.mimetype.startsWith("image/");
+    if (!isImageMime) return cb(new Error("Only image files are allowed"));
+    if (!allowedExts.has(ext)) return cb(new Error("Unsupported image format"));
+
     cb(null, true);
   },
 });
 
-router.get("/", (req, res) => res.render("index", { user: req.user }));
+router.get("/", csrfProtection, setCsrfToken, (req, res) => res.render("index", { user: req.user }));
 
-router.get("/register", (req, res) => res.render("register", { user: req.user }));
+router.get("/register", csrfProtection, setCsrfToken, (req, res) => res.render("register", { user: req.user }));
 
 router.post(
   "/register",
@@ -48,13 +53,15 @@ router.post(
       next();
     });
   },
+  csrfProtection,
   registerUser,
 );
 
-router.get("/login", (req, res) => res.render("login", { user: req.user }));
+router.get("/login", csrfProtection, setCsrfToken, (req, res) => res.render("login", { user: req.user }));
 
 router.post(
   "/login",
+  csrfProtection,
   passport.authenticate("local", {
     successRedirect: "/notices",
     failureRedirect: "/login",

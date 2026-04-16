@@ -88,11 +88,16 @@ function closeModal() {
 // Delete notice function
 async function deleteNotice(noticeId) {
   try {
+    const csrfToken = document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute("content");
+
     const response = await fetch(`/notices/${noticeId}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
       },
+      body: JSON.stringify({ _csrf: csrfToken }),
     });
 
     if (response.ok) {
