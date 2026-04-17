@@ -69,15 +69,13 @@ services:
       context: .
       dockerfile: docker/nginx/Dockerfile
     environment:
-      NGINX_TLS_MODE: ${NGINX_TLS_MODE:-provided}
+      NGINX_TLS_MODE: ${NGINX_TLS_MODE:-auto}
       NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:?NGINX_SERVER_NAME is required}
       NGINX_EDGE_RATE: ${NGINX_EDGE_RATE:-20r/s}
       NGINX_EDGE_BURST: ${NGINX_EDGE_BURST:-40}
       NGINX_EDGE_CONN_LIMIT: ${NGINX_EDGE_CONN_LIMIT:-30}
       NGINX_AUTH_RATE: ${NGINX_AUTH_RATE:-10r/m}
       NGINX_AUTH_BURST: ${NGINX_AUTH_BURST:-10}
-      SSL_SUBJECT: /C=HK/ST=Hong Kong/L=Hong Kong/O=Lost and Found/OU=Docker Compose/CN=localhost
-      SSL_SUBJECT_ALT_NAMES: DNS:localhost,IP:127.0.0.1
     depends_on:
       app:
         condition: service_healthy

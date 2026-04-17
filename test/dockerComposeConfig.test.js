@@ -17,3 +17,11 @@ test("docker compose publishes nginx through env-driven host ports instead of ha
   assert.doesNotMatch(compose, /- "80:80"/);
   assert.doesNotMatch(compose, /- "443:443"/);
 });
+
+test("docker compose defaults nginx TLS mode to auto and does not hardcode a localhost-only certificate subject", async () => {
+  const compose = await readCompose();
+
+  assert.match(compose, /NGINX_TLS_MODE: \$\{NGINX_TLS_MODE:-auto\}/);
+  assert.doesNotMatch(compose, /SSL_SUBJECT:/);
+  assert.doesNotMatch(compose, /SSL_SUBJECT_ALT_NAMES:/);
+});

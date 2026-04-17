@@ -95,7 +95,7 @@ EOF
   mv "${rendered_tmp}" "${NGINX_CONFIG_FILE}"
 }
 
-NGINX_TLS_MODE="${NGINX_TLS_MODE:-provided}"
+NGINX_TLS_MODE="${NGINX_TLS_MODE:-auto}"
 NGINX_SERVER_NAME="${NGINX_SERVER_NAME:-}"
 NGINX_TEMPLATE_FILE="${NGINX_TEMPLATE_FILE:-/etc/nginx/conf.d/default.conf}"
 # The container filesystem is read-only at runtime, so the rendered config must live on tmpfs.
@@ -111,10 +111,10 @@ NGINX_AUTH_BURST="${NGINX_AUTH_BURST:-10}"
 SSL_DAYS="${SSL_DAYS:-365}"
 
 case "${NGINX_TLS_MODE}" in
-  provided|self-signed)
+  auto|provided|self-signed)
     ;;
   *)
-    fail "NGINX_TLS_MODE must be one of: provided, self-signed"
+    fail "NGINX_TLS_MODE must be one of: auto, provided, self-signed"
     ;;
 esac
 
@@ -147,7 +147,7 @@ else
   elif [ "${cert_exists}" -eq 0 ] && [ "${key_exists}" -eq 0 ]; then
     generate_self_signed_certificate "${NGINX_SERVER_NAME}"
   else
-    fail "Both TLS files must be absent or both must already exist in self-signed mode"
+    fail "Both TLS files must be absent or both must already exist in ${NGINX_TLS_MODE} mode"
   fi
 
   require_readable_file "TLS certificate" "${CRT_FILE}"

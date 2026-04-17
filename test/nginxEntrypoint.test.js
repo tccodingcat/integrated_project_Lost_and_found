@@ -80,11 +80,8 @@ async function readCalls(callsFile) {
     .filter(Boolean);
 }
 
-test("nginx entrypoint defaults to provided mode, renders the config, validates it, and starts nginx", async () => {
+test("nginx entrypoint defaults to auto mode, generates TLS when missing, renders the config, validates it, and starts nginx", async () => {
   const { baseEnv, callsFile, certFile, configFile, keyFile } = await createHarness();
-
-  await fs.promises.writeFile(certFile, "provided cert");
-  await fs.promises.writeFile(keyFile, "provided key");
 
   await runEntrypoint({
     ...baseEnv,
@@ -95,9 +92,16 @@ test("nginx entrypoint defaults to provided mode, renders the config, validates 
     NGINX_EDGE_RATE: "25r/s",
   });
 
+  const certPem = await fs.promises.readFile(certFile, "utf8");
+  const keyPem = await fs.promises.readFile(keyFile, "utf8");
   const renderedConfig = await fs.promises.readFile(configFile, "utf8");
   const calls = await readCalls(callsFile);
+  const certificate = new X509Certificate(certPem);
 
+  assert.match(certPem, /BEGIN CERTIFICATE/);
+  assert.match(keyPem, /BEGIN PRIVATE KEY/);
+  assert.match(certificate.subject, /CN=example\.com/);
+  assert.match(certificate.subjectAltName ?? "", /DNS:example\.com/);
   assert.match(renderedConfig, /server_name example\.com;/);
   assert.match(renderedConfig, new RegExp(`ssl_certificate ${certFile.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")};`));
   assert.match(renderedConfig, new RegExp(`ssl_certificate_key ${keyFile.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")};`));
@@ -106,6 +110,23 @@ test("nginx entrypoint defaults to provided mode, renders the config, validates 
   assert.match(renderedConfig, /limit_conn edge_conn_limit 35;/);
   assert.match(renderedConfig, /rate=6r\/m;/);
   assert.match(renderedConfig, /burst=4 nodelay;/);
+  assert.deepEqual(calls, [`-t -c ${configFile}`, `-c ${configFile} -g daemon off;`]);
+});
+
+test("nginx entrypoint auto mode reuses provided TLS files when both already exist", async () => {
+  const { baseEnv, callsFile, certFile, configFile, keyFile } = await createHarness();
+
+  await fs.promises.writeFile(certFile, "provided cert");
+  await fs.promises.writeFile(keyFile, "provided key");
+
+  await runEntrypoint(baseEnv);
+
+  const renderedConfig = await fs.promises.readFile(configFile, "utf8");
+  const calls = await readCalls(callsFile);
+
+  assert.match(renderedConfig, /server_name example\.com;/);
+  assert.match(renderedConfig, new RegExp(`ssl_certificate ${certFile.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")};`));
+  assert.match(renderedConfig, new RegExp(`ssl_certificate_key ${keyFile.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")};`));
   assert.deepEqual(calls, [`-t -c ${configFile}`, `-c ${configFile} -g daemon off;`]);
 });
 
@@ -127,7 +148,13 @@ test("nginx entrypoint rejects provided mode when the server name is empty", asy
 test("nginx entrypoint rejects provided mode when TLS files are unreadable or missing", async () => {
   const { baseEnv } = await createHarness();
 
-  await expectEntrypointFailure(baseEnv, /TLS certificate file must exist and be readable/i);
+  await expectEntrypointFailure(
+    {
+      ...baseEnv,
+      NGINX_TLS_MODE: "provided",
+    },
+    /TLS certificate file must exist and be readable/i,
+  );
 });
 
 test("nginx entrypoint rejects invalid TLS modes", async () => {
@@ -141,7 +168,7 @@ test("nginx entrypoint rejects invalid TLS modes", async () => {
       ...baseEnv,
       NGINX_TLS_MODE: "invalid",
     },
-    /NGINX_TLS_MODE must be one of: provided, self-signed/i,
+    /NGINX_TLS_MODE must be one of: auto, provided, self-signed/i,
   );
 });
 
@@ -182,6 +209,14 @@ test("nginx entrypoint fails closed in self-signed mode when only one TLS file e
     },
     /both TLS files must be absent or both must already exist/i,
   );
+});
+
+test("nginx entrypoint fails closed in auto mode when only one TLS file exists", async () => {
+  const { baseEnv, certFile } = await createHarness();
+
+  await fs.promises.writeFile(certFile, "stale cert");
+
+  await expectEntrypointFailure(baseEnv, /both TLS files must be absent or both must already exist/i);
 });
 
 test("nginx entrypoint stops before starting nginx when nginx -t fails", async () => {

@@ -1,6 +1,6 @@
 # Lost & Found
 
-Lost & Found is a Node.js, Express, and MongoDB app behind nginx with fail-closed TLS.
+Lost & Found is a Node.js, Express, and MongoDB app behind nginx with fail-closed TLS and automatic self-signed certificate fallback in Docker.
 
 ## Index
 

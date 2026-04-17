@@ -4,7 +4,7 @@
 
 ## Direct Runtime Deployment
 
-Use this flow when the VPS already exists, SSH and firewall are already managed, and you already have real TLS material.
+Use this flow when the VPS already exists and SSH and firewall are already managed. nginx will auto-use mounted TLS files when they exist and otherwise mint a self-signed certificate at container startup.
 
 1. Prepare or repair the runtime env:
 
@@ -28,7 +28,7 @@ What it does:
 - `NGINX_HTTP_PORT`
 - `NGINX_HTTPS_PORT`
 - `NGINX_SSL_DIR`
-- `NGINX_TLS_MODE=provided`
+- `NGINX_TLS_MODE=auto`
 
 3. Start the stack:
 
@@ -40,7 +40,7 @@ Required env:
 
 - `NODE_ENV=production`
 - `SESSION_SECRET`
-- `NGINX_TLS_MODE=provided`
+- `NGINX_TLS_MODE=auto` or `NGINX_TLS_MODE=provided`
 - `NGINX_SERVER_NAME`
 - `NGINX_SSL_DIR`
 
@@ -48,7 +48,9 @@ Rules:
 
 - Missing `SESSION_SECRET` fails fast.
 - Missing `NGINX_SERVER_NAME` fails fast.
-- Missing TLS cert/key files fail fast.
+- `NGINX_TLS_MODE=provided` fails fast when the mounted TLS cert/key files are missing.
+- `NGINX_TLS_MODE=auto` generates a self-signed cert when both TLS files are absent.
+- Any mode fails fast when only one TLS file exists.
 - nginx starts only after `nginx -t` passes.
 
 ## Local Smoke Test
