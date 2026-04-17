@@ -339,12 +339,12 @@ validate_setup_env() {
   fi
 
   if [[ -z "$(trim_whitespace "${SETUP_SSH_TARGET_USER}")" ]]; then
-    printf 'SETUP_SSH_TARGET_USER is required when SETUP_ENABLE_SSH=true.\n' >&2
+    printf 'SETUP_SSH_TARGET_USER is required when SETUP_ENABLE_SSH=true. Set it to the existing admin account that already has your SSH key.\n' >&2
     return 1
   fi
 
   if [[ "${SETUP_SSH_PORT}" == "10100" ]]; then
-    printf 'SETUP_SSH_PORT must be changed from the placeholder port 10100 before setup can continue.\n' >&2
+    printf 'SETUP_SSH_PORT must be changed from the placeholder port 10100 before setup can continue. Use a real SSH port such as 2222.\n' >&2
     return 1
   fi
 
@@ -436,8 +436,8 @@ print_env_review_required() {
   cat >&2 <<EOF
 Review ${ENV_FILE} before re-running setup.
 Required edits:
-- Set SETUP_SSH_PORT to a non-default SSH port that is not 10100, 80, or 443 if SSH bootstrap will remain enabled.
-- Set SETUP_SSH_TARGET_USER to the existing non-root account that should receive SSH access, or explicitly allow root login first.
+- Set SETUP_SSH_PORT to a real SSH port, for example 2222, and never leave it at 10100, 80, or 443.
+- Set SETUP_SSH_TARGET_USER to the existing admin account that already has your SSH key.
 - Re-run interactively and answer yes, or set SETUP_CONFIRM=yes for non-interactive execution.
 EOF
 }

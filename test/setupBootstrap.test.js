@@ -286,6 +286,25 @@ test("setup bootstrap rejects placeholder and web SSH ports", () => {
   }
 });
 
+test("setup bootstrap tells the user to use a real SSH port when the placeholder remains", () => {
+  const result = runSetupSnippet(`
+    SETUP_ENABLE_SSH=true
+    SETUP_SSH_PORT=10100
+    SETUP_SSH_TARGET_USER=deploy
+    SETUP_SSH_KEY_ONLY=false
+    SETUP_SSH_PERMIT_ROOT_LOGIN=no
+    set +e
+    validate_setup_env
+    status=$?
+    set -e
+    printf '%s' "$status"
+  `);
+
+  assert.equal(result.stdout, "1");
+  assert.match(result.stderr, /2222/);
+  assert.match(result.stderr, /real SSH port/i);
+});
+
 test("setup bootstrap rejects root as the SSH target user unless root login is explicitly allowed", () => {
   const result = runSetupSnippet(`
     SETUP_ENABLE_SSH=true
