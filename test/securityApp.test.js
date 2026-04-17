@@ -93,6 +93,31 @@ const invokeMiddleware = (middleware, req) =>
     });
   });
 
+const withEnv = async (overrides, callback) => {
+  const originalValues = new Map();
+
+  for (const [key, value] of Object.entries(overrides)) {
+    originalValues.set(key, process.env[key]);
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  }
+
+  try {
+    return await callback();
+  } finally {
+    for (const [key, value] of originalValues.entries()) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
+};
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -101,6 +126,8 @@ const renderView = (relativePath, locals) =>
 
 const findRouteLayer = (router, routePath, method) =>
   router.stack.find((layer) => layer.route?.path === routePath && layer.route.methods?.[method]);
+
+const STRONG_SESSION_SECRET = "0123456789abcdef0123456789ABCDEF";
 
 test("escapeHtml neutralises attacker-controlled notice content", () => {
   const payload = `<script>alert("owned")</script><img src=x onerror=alert(1)>`;
@@ -403,9 +430,39 @@ test("passport local strategy returns a single generic auth failure message", as
 });
 
 test("session support falls back to memory when Redis is disabled", async () => {
-  const sessionSupport = await createSessionSupport({ disableRedis: true });
+  const sessionSupport = await createSessionSupport({
+    disableRedis: true,
+    nodeEnv: "development",
+  });
 
   assert.equal(sessionSupport.store.constructor.name, "MemoryStore");
+});
+
+test("session support stays fail-closed for production Redis requirements", async () => {
+  await assert.rejects(
+    () => createSessionSupport({ disableRedis: true, nodeEnv: "production" }),
+    /Redis-backed sessions are required in production/,
+  );
+
+  await assert.rejects(
+    () =>
+      createSessionSupport({
+        nodeEnv: "production",
+        sessionStoreMode: "memory",
+        redisUrl: "redis://redis:6379",
+      }),
+    /SESSION_STORE=memory is not allowed in production/,
+  );
+
+  await assert.rejects(
+    () =>
+      createSessionSupport({
+        nodeEnv: "production",
+        sessionStoreMode: "auto",
+        redisUrl: "",
+      }),
+    /REDIS_URL is required in production for Redis-backed sessions/,
+  );
 });
 
 test("session cookie config is strict in production and proxy-friendly in development", () => {
@@ -428,6 +485,70 @@ test("session cookie config is strict in production and proxy-friendly in develo
       sameSite: "strict",
       secure: "auto",
       maxAge: 60000,
+    },
+  );
+});
+
+test("app startup rejects blank, placeholder, short, and repeated session secrets", async () => {
+  const invalidSecrets = [
+    "",
+    "   ",
+    "change-me",
+    "  test-secret  ",
+    "a".repeat(31),
+    "z".repeat(32),
+  ];
+
+  for (const sessionSecret of invalidSecrets) {
+    await assert.rejects(
+      () => createApp({ sessionSecret, disableRedis: true }),
+      /SESSION_SECRET must be at least 32 characters and must not be blank, placeholder, or repeated characters/,
+    );
+  }
+});
+
+test("app startup rejects invalid session cookie env values", async () => {
+  await withEnv(
+    {
+      NODE_ENV: "development",
+      SESSION_COOKIE_SECURE: "sometimes",
+      SESSION_COOKIE_SAME_SITE: "lax",
+    },
+    async () => {
+      await assert.rejects(
+        () => createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true }),
+        /SESSION_COOKIE_SECURE must be one of: true, false, auto/,
+      );
+    },
+  );
+
+  await withEnv(
+    {
+      NODE_ENV: "development",
+      SESSION_COOKIE_SECURE: "auto",
+      SESSION_COOKIE_SAME_SITE: "permissive",
+    },
+    async () => {
+      await assert.rejects(
+        () => createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true }),
+        /SESSION_COOKIE_SAME_SITE must be one of: lax, strict, none/,
+      );
+    },
+  );
+});
+
+test("app startup rejects SESSION_COOKIE_SECURE=false in production", async () => {
+  await withEnv(
+    {
+      NODE_ENV: "production",
+      SESSION_COOKIE_SECURE: "false",
+      SESSION_COOKIE_SAME_SITE: "lax",
+    },
+    async () => {
+      await assert.rejects(
+        () => createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true }),
+        /SESSION_COOKIE_SECURE=false is not allowed in production/,
+      );
     },
   );
 });
@@ -484,7 +605,7 @@ test("notices partial escapes attacker-controlled notice content", async () => {
 });
 
 test("home wrapper renders without optional notice locals", async () => {
-  const app = await createApp({ sessionSecret: "test-secret", disableRedis: true });
+  const app = await createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true });
   const html = await new Promise((resolve, reject) => {
     app.render(
       "index",
@@ -584,14 +705,14 @@ test("upload forms only advertise the supported image types", async () => {
 });
 
 test("app factory disables x-powered-by and trusts one proxy hop", async () => {
-  const app = await createApp({ sessionSecret: "test-secret", disableRedis: true });
+  const app = await createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true });
 
   assert.equal(app.enabled("x-powered-by"), false);
   assert.equal(app.get("trust proxy"), 1);
 });
 
 test("health route is mounted before session middleware and returns ok", async () => {
-  const app = await createApp({ sessionSecret: "test-secret", disableRedis: true });
+  const app = await createApp({ sessionSecret: STRONG_SESSION_SECRET, disableRedis: true });
   const healthIndex = app._router.stack.findIndex((layer) => layer.route?.path === "/healthz");
   const sessionIndex = app._router.stack.findIndex((layer) => layer.name === "session");
   const healthLayer = app._router.stack[healthIndex];

@@ -15,6 +15,7 @@ import {
   createSessionSupport,
   getSessionCookieConfig,
   getSessionCookieName,
+  validateRuntimeSessionConfig,
 } from "./config/session.js";
 import { attachCsrfToken } from "./middleware/csrf.js";
 import { attachRequestContext } from "./middleware/requestContext.js";
@@ -48,12 +49,23 @@ export async function createApp({
   sessionStoreMode = process.env.SESSION_STORE || "auto",
   redisUrl = process.env.REDIS_URL,
 } = {}) {
-  if (!sessionSecret) {
-    throw new Error("SESSION_SECRET is required");
-  }
+  validateRuntimeSessionConfig({
+    sessionSecret,
+    nodeEnv: process.env.NODE_ENV,
+    sameSite: process.env.SESSION_COOKIE_SAME_SITE,
+    secureMode: process.env.SESSION_COOKIE_SECURE,
+    sessionStoreMode,
+    disableRedis,
+    redisUrl,
+  });
 
   const app = express();
-  const sessionSupport = await createSessionSupport({ disableRedis, sessionStoreMode, redisUrl });
+  const sessionSupport = await createSessionSupport({
+    disableRedis,
+    nodeEnv: process.env.NODE_ENV,
+    sessionStoreMode,
+    redisUrl,
+  });
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
