@@ -644,6 +644,60 @@ detect_current_ssh_port() {
   printf '%s' "${current_port}"
 }
 
+detect_primary_ipv4() {
+  local address=""
+
+  if command -v ip >/dev/null 2>&1; then
+    address="$(ip route get 1.1.1.1 2>/dev/null | awk '
+      {
+        for (i = 1; i <= NF; i++) {
+          if ($i == "src") {
+            print $(i + 1)
+            exit
+          }
+        }
+      }
+    ')"
+    if [[ -n "${address}" ]]; then
+      printf '%s' "${address}"
+      return 0
+    fi
+
+    address="$(ip -4 addr show scope global 2>/dev/null | awk '
+      $1 == "inet" {
+        split($2, parts, "/")
+        if (parts[1] != "" && parts[1] !~ /^127\./) {
+          print parts[1]
+          exit
+        }
+      }
+    ')"
+    if [[ -n "${address}" ]]; then
+      printf '%s' "${address}"
+      return 0
+    fi
+  fi
+
+  if command -v hostname >/dev/null 2>&1; then
+    address="$(hostname -I 2>/dev/null | awk '
+      {
+        for (i = 1; i <= NF; i++) {
+          if ($i != "" && $i !~ /^127\./ && $i !~ /^172\.17\./) {
+            print $i
+            exit
+          }
+        }
+      }
+    ')"
+    if [[ -n "${address}" ]]; then
+      printf '%s' "${address}"
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
 ensure_ufw_forward_policy() {
   local temp_file
 
@@ -814,13 +868,23 @@ preflight_setup() {
 }
 
 show_next_steps() {
-  local ssh_next_step
+  local ssh_next_step local_ip local_ip_url connection_note
 
   if is_truthy "${SETUP_ENABLE_SSH}"; then
     ssh_next_step="2. Confirm SSH access for ${SETUP_SSH_TARGET_USER} on port ${SETUP_SSH_PORT} before ending your current root session."
   else
     ssh_next_step="2. SSH bootstrap is disabled because SETUP_ENABLE_SSH=false."
   fi
+
+  local_ip="not detected"
+  local_ip_url="not detected"
+  if local_ip="$(detect_primary_ipv4 2>/dev/null || true)"; then
+    if [[ -n "${local_ip}" ]]; then
+      local_ip_url="https://${local_ip}/"
+    fi
+  fi
+
+  connection_note="VMware NAT note: use the guest IP above or host port forwarding; bridged mode exposes the LAN IP directly."
 
   cat <<EOF
 
@@ -832,6 +896,12 @@ ${ssh_next_step}
 3. Re-login or run 'newgrp docker' if you want to use Docker without sudo.
 4. Start the stack with: docker compose up --build -d
 5. Check firewall status with: ufw status verbose
+
+Connection info:
+- Loopback URL: https://127.0.0.1/
+- Local IP: ${local_ip}
+- Local IP URL: ${local_ip_url}
+- ${connection_note}
 EOF
 }
 

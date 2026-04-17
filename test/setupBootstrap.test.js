@@ -246,6 +246,20 @@ test("setup bootstrap prints a preflight summary with the resolved SSH migration
   assert.match(result.stderr, /keep 22\/tcp open during migration and add 2222\/tcp/);
 });
 
+test("setup bootstrap prints loopback and local IP URLs in the completion summary", () => {
+  const result = runSetupSnippet(`
+    SETUP_ENABLE_SSH=false
+    detect_primary_ipv4() { printf '%s' '192.168.56.10'; }
+    show_next_steps
+  `);
+
+  assertSuccess(result);
+  assert.match(result.stdout, /Loopback URL: https:\/\/127\.0\.0\.1\//);
+  assert.match(result.stdout, /Local IP: 192\.168\.56\.10/);
+  assert.match(result.stdout, /Local IP URL: https:\/\/192\.168\.56\.10\//);
+  assert.match(result.stdout, /VMware NAT note:/);
+});
+
 test("setup bootstrap requires SETUP_SSH_TARGET_USER when SSH is enabled", () => {
   const result = runSetupSnippet(`
     SUDO_USER=deploy
