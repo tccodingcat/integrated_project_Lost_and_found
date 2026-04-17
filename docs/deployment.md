@@ -4,7 +4,37 @@
 
 ## Direct Runtime Deployment
 
-Use `docker compose up --build` when you already have real TLS material.
+Use this flow when the VPS already exists, SSH and firewall are already managed, and you already have real TLS material.
+
+1. Prepare or repair the runtime env:
+
+```bash
+bash setup.sh existing-vps
+```
+
+What it does:
+
+- creates `.env` from `.env.example` when needed
+- defaults `NODE_ENV=production` when missing
+- replaces a weak `SESSION_SECRET` with a generated strong value
+- forces `SETUP_ENABLE_SSH=false` so the env stays in runtime mode instead of bootstrap mode
+- changes the published nginx host ports away from `80` and `443` to `8080` and `8443` when they are missing or still on the defaults
+
+2. Review `.env` and set your real runtime values:
+
+- `MONGO_URI`
+- `REDIS_URL`
+- `NGINX_SERVER_NAME`
+- `NGINX_HTTP_PORT`
+- `NGINX_HTTPS_PORT`
+- `NGINX_SSL_DIR`
+- `NGINX_TLS_MODE=provided`
+
+3. Start the stack:
+
+```bash
+docker compose up --build -d
+```
 
 Required env:
 

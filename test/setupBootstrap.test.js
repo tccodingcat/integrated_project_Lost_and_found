@@ -78,7 +78,7 @@ test("setup bootstrap loads SETUP_* values from .env without overriding exported
   assert.equal(result.stdout, "true|2022|deploy|true");
 });
 
-test("setup bootstrap keeps the SSH placeholder port default but no longer infers the target user", () => {
+test("setup bootstrap defaults the SSH target user from SUDO_USER", () => {
   const result = runSetupSnippet(`
     unset SETUP_SSH_PORT SETUP_ENABLE_SSH SETUP_SSH_TARGET_USER SETUP_SSH_KEY_ONLY SETUP_SSH_PERMIT_ROOT_LOGIN
     SUDO_USER=deploy
@@ -87,7 +87,7 @@ test("setup bootstrap keeps the SSH placeholder port default but no longer infer
   `);
 
   assertSuccess(result);
-  assert.equal(result.stdout, "10100|");
+  assert.equal(result.stdout, "10100|deploy");
 });
 
 test("setup bootstrap writes an sshd hardening drop-in for key-only auth", async () => {
@@ -149,7 +149,7 @@ test("setup bootstrap creates .env from .env.example and exits before host mutat
     [
       "NODE_ENV=production",
       "SESSION_SECRET=change-me",
-      "SETUP_ENABLE_SSH=false",
+      "SETUP_ENABLE_SSH=true",
       "SETUP_CONFIRM=yes",
     ].join("\n"),
   );
@@ -157,6 +157,7 @@ test("setup bootstrap creates .env from .env.example and exits before host mutat
   const result = runSetupSnippet(`
     ENV_FILE="${envFile}"
     ENV_EXAMPLE="${envExample}"
+    SUDO_USER=deploy
     require_root() { :; }
     detect_os() { OS_ID=ubuntu; OS_VERSION_CODENAME=jammy; }
     install_base_packages() { printf 'install_base_packages\\n' >>"${mutationLog}"; }
@@ -177,6 +178,7 @@ test("setup bootstrap creates .env from .env.example and exits before host mutat
 
   const envContent = await fs.promises.readFile(envFile, "utf8");
   assert.match(envContent, /^NODE_ENV=production$/m);
+  assert.match(envContent, /^SETUP_SSH_TARGET_USER=deploy$/m);
 
   const mutationContent = fs.existsSync(mutationLog)
     ? await fs.promises.readFile(mutationLog, "utf8")
@@ -260,9 +262,9 @@ test("setup bootstrap prints loopback and local IP URLs in the completion summar
   assert.match(result.stdout, /VMware NAT note:/);
 });
 
-test("setup bootstrap requires SETUP_SSH_TARGET_USER when SSH is enabled", () => {
+test("setup bootstrap requires SETUP_SSH_TARGET_USER when SSH is enabled and no sudo user can be inferred", () => {
   const result = runSetupSnippet(`
-    SUDO_USER=deploy
+    unset SUDO_USER
     SETUP_ENABLE_SSH=true
     SETUP_SSH_PORT=2222
     unset SETUP_SSH_TARGET_USER
@@ -278,6 +280,37 @@ test("setup bootstrap requires SETUP_SSH_TARGET_USER when SSH is enabled", () =>
 
   assert.equal(result.stdout, "1");
   assert.match(result.stderr, /SETUP_SSH_TARGET_USER/);
+});
+
+test("setup bootstrap auto-fills a blank SETUP_SSH_TARGET_USER in .env from SUDO_USER", async () => {
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "setup-bootstrap-ssh-user-"));
+  const envFile = path.join(tempDir, ".env");
+
+  await fs.promises.writeFile(
+    envFile,
+    [
+      "NODE_ENV=production",
+      "SESSION_SECRET=0123456789abcdef0123456789abcdef",
+      "SETUP_ENABLE_SSH=true",
+      "SETUP_SSH_PORT=2222",
+      "SETUP_SSH_TARGET_USER=",
+      "SETUP_SSH_KEY_ONLY=false",
+      "SETUP_SSH_PERMIT_ROOT_LOGIN=no",
+    ].join("\n"),
+  );
+
+  const result = runSetupSnippet(`
+    ENV_FILE="${envFile}"
+    SUDO_USER=deploy
+    preflight_setup
+    printf '%s' "\${SETUP_SSH_TARGET_USER}"
+  `);
+
+  assertSuccess(result);
+  assert.equal(result.stdout, "deploy");
+
+  const envContent = await fs.promises.readFile(envFile, "utf8");
+  assert.match(envContent, /^SETUP_SSH_TARGET_USER=deploy$/m);
 });
 
 test("setup bootstrap rejects placeholder and web SSH ports", () => {
@@ -474,4 +507,70 @@ test("setup bootstrap backs up ufw files and refreshes the managed Docker forwar
   assert.equal((rewrittenAfterRules.match(/# BEGIN DOCKER UFW RULES/g) ?? []).length, 1);
   assert.doesNotMatch(rewrittenAfterRules, /# stale managed rule/);
   assert.match(rewrittenAfterRules, /:DOCKER-USER - \[0:0\]/);
+});
+
+test("setup existing-vps mode prepares runtime env without host mutation", async () => {
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "setup-existing-vps-"));
+  const envFile = path.join(tempDir, ".env");
+  const envExample = path.join(tempDir, ".env.example");
+  const mutationLog = path.join(tempDir, "mutations.log");
+
+  await fs.promises.writeFile(
+    envExample,
+    [
+      "PORT=3000",
+      "SESSION_SECRET=change-me",
+      "SETUP_ENABLE_SSH=true",
+      "SETUP_SSH_PORT=10100",
+      "SETUP_CONFIRM=",
+    ].join("\n"),
+  );
+
+  const result = runSetupSnippet(`
+    ENV_FILE="${envFile}"
+    ENV_EXAMPLE="${envExample}"
+    require_root() { printf 'require_root\\n' >>"${mutationLog}"; return 1; }
+    detect_os() { printf 'detect_os\\n' >>"${mutationLog}"; return 1; }
+    install_base_packages() { printf 'install_base_packages\\n' >>"${mutationLog}"; return 1; }
+    ensure_ssh_server_installed() { printf 'ensure_ssh_server_installed\\n' >>"${mutationLog}"; return 1; }
+    install_docker() { printf 'install_docker\\n' >>"${mutationLog}"; return 1; }
+    configure_ssh() { printf 'configure_ssh\\n' >>"${mutationLog}"; return 1; }
+    configure_ufw() { printf 'configure_ufw\\n' >>"${mutationLog}"; return 1; }
+    show_next_steps() { printf 'show_next_steps\\n' >>"${mutationLog}"; return 1; }
+    set +e
+    main existing-vps
+    status=$?
+    set -e
+    printf '%s' "$status"
+  `);
+
+  assertSuccess(result);
+  assert.match(result.stdout, /Existing VPS env ready\./);
+
+  const envContent = await fs.promises.readFile(envFile, "utf8");
+  assert.match(envContent, /^NODE_ENV=production$/m);
+  assert.match(envContent, /^SESSION_SECRET=[a-f0-9]{64}$/m);
+  assert.match(envContent, /^SETUP_ENABLE_SSH=false$/m);
+  assert.match(envContent, /^NGINX_HTTP_PORT=8080$/m);
+  assert.match(envContent, /^NGINX_HTTPS_PORT=8443$/m);
+
+  const mutationContent = fs.existsSync(mutationLog)
+    ? await fs.promises.readFile(mutationLog, "utf8")
+    : "";
+  assert.equal(mutationContent, "");
+});
+
+test("setup rejects unknown modes before attempting bootstrap work", () => {
+  const result = runSetupSnippet(`
+    require_root() { printf 'require_root was called' >&2; return 1; }
+    set +e
+    main not-a-real-mode
+    status=$?
+    set -e
+    printf '%s' "$status"
+  `);
+
+  assert.equal(result.stdout, "1");
+  assert.match(result.stderr, /unknown setup mode/i);
+  assert.doesNotMatch(result.stderr, /require_root was called/);
 });

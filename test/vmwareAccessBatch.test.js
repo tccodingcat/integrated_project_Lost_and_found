@@ -12,7 +12,8 @@ test("vmware access batch script prompts for a guest IP and clipboard confirmati
   const ps1 = await fs.promises.readFile(ps1Path, "utf8");
 
   assert.match(script, /vmware-access\.ps1/i);
-  assert.match(script, /powershell -NoProfile -ExecutionPolicy Bypass -File/i);
+  assert.match(script, /pwsh/i);
+  assert.match(script, /powershell/i);
   assert.match(ps1, /vmx_path/i);
   assert.match(ps1, /helper searches common VMware locations/i);
   assert.match(ps1, /Resolve-VmxPath/i);

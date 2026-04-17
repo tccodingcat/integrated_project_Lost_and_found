@@ -16,6 +16,19 @@ log() {
   printf '[setup] %s\n' "$1" >&2
 }
 
+print_usage() {
+  cat >&2 <<'EOF'
+Usage:
+  sudo bash setup.sh
+  sudo bash setup.sh bootstrap
+  bash setup.sh existing-vps
+
+Modes:
+  bootstrap    Full host bootstrap for a fresh VPS.
+  existing-vps Generate or repair .env for an already-managed VPS without host changes.
+EOF
+}
+
 require_root() {
   if [[ "${EUID}" -ne 0 ]]; then
     printf 'This script must run as root. Use: sudo bash setup.sh\n' >&2
@@ -181,11 +194,29 @@ upsert_env_value() {
 }
 
 apply_setup_defaults() {
+  local detected_ssh_target_user=""
+
+  if [[ -z "${SETUP_SSH_TARGET_USER:-}" ]]; then
+    detected_ssh_target_user="$(detect_setup_ssh_target_user || true)"
+  fi
+
   SETUP_ENABLE_SSH="${SETUP_ENABLE_SSH:-true}"
   SETUP_SSH_PORT="${SETUP_SSH_PORT:-10100}"
-  SETUP_SSH_TARGET_USER="${SETUP_SSH_TARGET_USER:-}"
+  SETUP_SSH_TARGET_USER="${SETUP_SSH_TARGET_USER:-${detected_ssh_target_user}}"
   SETUP_SSH_KEY_ONLY="${SETUP_SSH_KEY_ONLY:-true}"
   SETUP_SSH_PERMIT_ROOT_LOGIN="${SETUP_SSH_PERMIT_ROOT_LOGIN:-no}"
+}
+
+detect_setup_ssh_target_user() {
+  local candidate=""
+
+  candidate="$(trim_whitespace "${SUDO_USER:-}")"
+  if [[ -n "${candidate}" && "${candidate}" != "root" ]]; then
+    printf '%s' "${candidate}"
+    return 0
+  fi
+
+  return 1
 }
 
 is_truthy() {
@@ -432,12 +463,48 @@ ensure_strong_session_secret() {
   log "Replaced weak SESSION_SECRET in ${ENV_FILE} with a generated strong secret"
 }
 
+ensure_setup_ssh_target_user() {
+  local current_target_user env_file_target_user detected_target_user
+
+  if ! is_truthy "${SETUP_ENABLE_SSH}"; then
+    return 0
+  fi
+
+  current_target_user="$(trim_whitespace "${SETUP_SSH_TARGET_USER:-}")"
+  env_file_target_user="$(trim_whitespace "$(read_env_value_from_file "SETUP_SSH_TARGET_USER")")"
+
+  if [[ -z "${current_target_user}" ]]; then
+    detected_target_user="$(detect_setup_ssh_target_user || true)"
+    if [[ -z "${detected_target_user}" ]]; then
+      return 0
+    fi
+
+    current_target_user="${detected_target_user}"
+    export SETUP_SSH_TARGET_USER="${current_target_user}"
+  fi
+
+  if [[ -n "${env_file_target_user}" ]]; then
+    return 0
+  fi
+
+  upsert_env_value "SETUP_SSH_TARGET_USER" "${current_target_user}"
+  log "Auto-filled SETUP_SSH_TARGET_USER in ${ENV_FILE} with ${current_target_user}"
+}
+
 print_env_review_required() {
+  local ssh_target_user_guidance
+
+  if [[ -n "$(trim_whitespace "${SETUP_SSH_TARGET_USER:-}")" ]]; then
+    ssh_target_user_guidance="- Confirm SETUP_SSH_TARGET_USER=${SETUP_SSH_TARGET_USER} matches the existing admin account that already has your SSH key."
+  else
+    ssh_target_user_guidance="- Set SETUP_SSH_TARGET_USER to the existing admin account that already has your SSH key."
+  fi
+
   cat >&2 <<EOF
 Review ${ENV_FILE} before re-running setup.
 Required edits:
 - Set SETUP_SSH_PORT to a real SSH port, for example 2222, and never leave it at 10100, 80, or 443.
-- Set SETUP_SSH_TARGET_USER to the existing admin account that already has your SSH key.
+${ssh_target_user_guidance}
 - Re-run interactively and answer yes, or set SETUP_CONFIRM=yes for non-interactive execution.
 EOF
 }
@@ -851,11 +918,32 @@ prepare_project_env() {
   SETUP_ENV_CREATED_FROM_TEMPLATE="true"
 }
 
+disable_setup_ssh_bootstrap() {
+  upsert_env_value "SETUP_ENABLE_SSH" "false"
+  export SETUP_ENABLE_SSH="false"
+}
+
+ensure_existing_vps_nginx_ports() {
+  local current_http_port current_https_port
+
+  current_http_port="$(trim_whitespace "$(read_env_value_from_file "NGINX_HTTP_PORT")")"
+  current_https_port="$(trim_whitespace "$(read_env_value_from_file "NGINX_HTTPS_PORT")")"
+
+  if [[ -z "${current_http_port}" || "${current_http_port}" == "80" ]]; then
+    upsert_env_value "NGINX_HTTP_PORT" "8080"
+  fi
+
+  if [[ -z "${current_https_port}" || "${current_https_port}" == "443" ]]; then
+    upsert_env_value "NGINX_HTTPS_PORT" "8443"
+  fi
+}
+
 preflight_setup() {
   prepare_project_env || return 1
   ensure_default_node_env || return 1
   load_setup_env_file || return 1
   apply_setup_defaults
+  ensure_setup_ssh_target_user || return 1
   ensure_strong_session_secret || return 1
 
   if [[ "${SETUP_ENV_CREATED_FROM_TEMPLATE}" == "true" ]]; then
@@ -865,6 +953,44 @@ preflight_setup() {
 
   validate_setup_env || return 1
   capture_current_ssh_port_before_changes || return 1
+}
+
+show_existing_vps_env_summary() {
+  cat <<EOF
+
+Existing VPS env ready.
+
+Next steps:
+1. Review ${ENV_FILE} and update runtime values such as MONGO_URI, REDIS_URL, and nginx settings.
+2. Start or restart the stack with: docker compose up --build -d
+EOF
+}
+
+run_existing_vps_mode() {
+  prepare_project_env || return 1
+  ensure_default_node_env || return 1
+  disable_setup_ssh_bootstrap || return 1
+  ensure_existing_vps_nginx_ports || return 1
+  ensure_strong_session_secret || return 1
+  show_existing_vps_env_summary
+}
+
+resolve_setup_mode() {
+  local requested_mode="${1:-bootstrap}"
+
+  case "${requested_mode}" in
+    bootstrap|"")
+      printf 'bootstrap'
+      ;;
+    existing-vps)
+      printf 'existing-vps'
+      ;;
+    *)
+      printf 'Unknown setup mode: %s\n' "${requested_mode}" >&2
+      print_usage
+      return 1
+      ;;
+  esac
 }
 
 show_next_steps() {
@@ -906,6 +1032,20 @@ EOF
 }
 
 main() {
+  local mode
+
+  if (( $# > 1 )); then
+    printf 'setup.sh accepts at most one optional mode argument.\n' >&2
+    print_usage
+    return 1
+  fi
+
+  mode="$(resolve_setup_mode "${1:-}")" || return 1
+  if [[ "${mode}" == "existing-vps" ]]; then
+    run_existing_vps_mode || return 1
+    return 0
+  fi
+
   require_root || return 1
   detect_os || return 1
   preflight_setup || return 1

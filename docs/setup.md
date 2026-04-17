@@ -2,7 +2,14 @@
 
 Use `sudo bash setup.sh` on Debian or Ubuntu.
 
+Use `bash setup.sh existing-vps` when the VPS is already provisioned and you only want a runtime `.env` with a strong `SESSION_SECRET`.
+
 [Back to README](../README.md)
+
+## Modes
+
+- `bootstrap` is the default mode behind `sudo bash setup.sh`. It performs full host bootstrap.
+- `existing-vps` is env-only. It creates or repairs `.env`, defaults `NODE_ENV=production`, forces `SETUP_ENABLE_SSH=false`, and replaces a weak `SESSION_SECRET` with a generated strong value.
 
 ## First Run
 
@@ -11,14 +18,15 @@ Use `sudo bash setup.sh` on Debian or Ubuntu.
 
 ## Required Values
 
-- `SETUP_SSH_TARGET_USER` must be an existing admin account if SSH bootstrap is enabled.
+- `SETUP_SSH_TARGET_USER` is auto-filled from the current `sudo` user when setup can detect one; otherwise it must be an existing admin account if SSH bootstrap is enabled.
 - `SETUP_SSH_PORT` must be a real port, not `10100`.
 - `SESSION_SECRET` must be strong; weak values are replaced during preflight.
 
 ## Placeholder Handling
 
 - If `SETUP_SSH_PORT=10100` remains unchanged, setup fails and tells you to use a real SSH port such as `2222`.
-- If `SETUP_SSH_TARGET_USER` is empty, setup fails and tells you to set the existing admin account that already has the SSH key.
+- If `SETUP_SSH_TARGET_USER` is empty, setup auto-fills it from the current `sudo` user when possible.
+- If no safe `sudo` user can be detected, setup fails and tells you to set the existing admin account that already has the SSH key.
 - If `SESSION_SECRET` is weak, setup rewrites `.env` with a generated strong secret before host changes.
 
 ## SSH Safety
