@@ -45,6 +45,7 @@ Use `bash setup.sh existing-vps` when the VPS is already provisioned and you onl
 - Verify SSH access on the new port before closing the old session.
 - Remove the old SSH firewall rule manually only after the new port works.
 - Start the stack with the deployment flow in [docs/deployment.md](docs/deployment.md).
+- The app serves Bootstrap locally from `/vendor/bootstrap`, so initial page rendering does not require public CDN or Google Fonts reachability.
 
 ## VMware Host Helper
 

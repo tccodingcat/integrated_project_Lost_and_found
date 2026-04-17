@@ -30,6 +30,12 @@ What it does:
 - `NGINX_SSL_DIR`
 - `NGINX_TLS_MODE=auto`
 
+Frontend asset notes:
+
+- Bootstrap CSS and JS are served locally from `/vendor/bootstrap` through Express.
+- The app does not require public Bootstrap CDN or Google Fonts access to render the core UI.
+- This avoids page stalls on restricted, filtered, or unstable mobile networks.
+
 3. Start the stack:
 
 ```bash
@@ -68,6 +74,7 @@ What it does:
 - pins `NGINX_TLS_MODE=self-signed`
 - pins `NGINX_SERVER_NAME=localhost`
 - generates a strong local `SESSION_SECRET` if needed
+- keeps core frontend assets local so smoke tests do not depend on third-party CDNs
 
 ## Runtime Checks
 

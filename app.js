@@ -33,13 +33,13 @@ const buildContentSecurityPolicy = () => ({
     defaultSrc: ["'self'"],
     baseUri: ["'self'"],
     connectSrc: ["'self'"],
-    fontSrc: ["'self'", "https://fonts.gstatic.com"],
+    fontSrc: ["'self'"],
     formAction: ["'self'"],
     frameAncestors: ["'none'"],
     imgSrc: ["'self'", "data:"],
     objectSrc: ["'none'"],
-    scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
-    styleSrc: ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'"],
   },
 });
 
@@ -115,6 +115,7 @@ export async function createApp({
   });
 
   app.use(express.static(path.join(__dirname, "public")));
+  app.use("/vendor/bootstrap", express.static(path.join(__dirname, "node_modules/bootstrap/dist")));
   app.use("/vendor/jquery", express.static(path.join(__dirname, "node_modules/jquery/dist")));
 
   app.use("/", authRoutes);
